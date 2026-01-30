@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexNavigator | CiteCase</title>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --app-font-size: 1rem; }
+        
+        body { 
+            font-family: Georgia, 'Times New Roman', Times, serif; 
+            font-size: var(--app-font-size); 
+            background-color: #ffffff;
+            color: #000000;
+        }
+
+        /* Prevent text cutting in PDF */
+        .case-row {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+        
+        .transition-all { transition: all 0.2s ease-in-out; }
+        
+        @media print {
+            .no-print { display: none !important; }
+            .pdf-container { padding: 40px !important; }
+            .case-row { border-bottom: 1px solid #eee; }
+        }
+
+        /* CiteCase Logo Styles */
+        .logo-container {
+            display: flex;
+            align-items: center;
+            font-size: 2.5rem;
+            font-weight: bold;
+            letter-spacing: -0.02em;
+            margin-bottom: 2.5rem;
+        }
+        .logo-cite {
+            color: #000;
+            padding: 0 0.2rem;
+        }
+        .logo-case {
+            background-color: #000;
+            color: #fff;
+            padding: 0 0.5rem;
+            margin-left: 0.1rem;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Lock Screen Overlay -->
+    <div id="lock-screen" class="fixed inset-0 z-[100] bg-white flex items-center justify-center p-6 no-print">
+        <div class="max-w-md w-full text-center space-y-8">
+            <div class="logo-container justify-center mb-0">
+                <span class="logo-cite">Cite</span><span class="logo-case">Case</span>
+            </div>
+            <div class="space-y-4">
+                <h2 class="text-xl font-bold uppercase tracking-widest font-sans text-zinc-400 text-xs">Access Restricted</h2>
+                <p class="text-zinc-500 italic text-sm">Please enter the daily access code to continue.</p>
+                <div class="relative max-w-[240px] mx-auto">
+                    <input type="password" id="lock-input" placeholder="ddmmyyyy" 
+                           class="w-full px-4 py-4 bg-zinc-50 border border-zinc-200 rounded-2xl text-center text-xl tracking-[0.5em] focus:ring-4 focus:ring-zinc-100 focus:border-black outline-none transition-all font-sans"
+                           onkeypress="if(event.key === 'Enter') verifyLock()">
+                </div>
+                <div id="lock-error" class="text-red-500 text-xs font-bold font-sans hidden">Incorrect code. Please try again.</div>
+                <button onclick="verifyLock()" class="px-10 py-4 bg-black text-white font-bold rounded-2xl hover:bg-zinc-800 transition-all active:scale-95 text-sm uppercase tracking-widest font-sans w-full max-w-[240px]">
+                    Unlock Portal
+                </button>
+            </div>
+            <p class="text-[10px] text-zinc-300 font-sans uppercase tracking-tighter">Authorized access only • Security Logged</p>
+        </div>
+    </div>
+
+    <div id="app" class="hidden">
+        <!-- Expanded max-width for Wide Screen Theme -->
+        <main class="max-w-[95%] mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            
+            <!-- CiteCase Logo - Centralized -->
+            <div class="logo-container no-print justify-center">
+                <span class="logo-cite">Cite</span><span class="logo-case">Case</span>
+            </div>
+
+            <!-- Search and Controls -->
+            <div class="flex flex-col gap-8 mb-10 no-print">
+                <div class="flex flex-col lg:flex-row gap-4">
+                    <div class="relative flex-1 group">
+                        <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 group-focus-within:text-black transition-colors"></i>
+                        <input type="text" id="search-input" oninput="handleSearch()" placeholder="Search cases, courts, or keywords..." class="w-full pl-12 pr-4 py-5 bg-zinc-50 border border-zinc-200 rounded-2xl focus:ring-4 focus:ring-zinc-100 focus:border-black transition-all outline-none text-lg placeholder:text-zinc-400 font-medium italic">
+                    </div>
+                    <div class="flex gap-2 justify-center lg:justify-end">
+                        <button onclick="changeFontSize(0.1)" class="p-4 bg-white border border-zinc-200 text-black rounded-2xl hover:bg-zinc-50 transition-all shadow-sm active:scale-95" title="Increase Font Size">
+                            <i data-lucide="zoom-in" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="changeFontSize(-0.1)" class="p-4 bg-white border border-zinc-200 text-black rounded-2xl hover:bg-zinc-50 transition-all shadow-sm active:scale-95" title="Decrease Font Size">
+                            <i data-lucide="zoom-out" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="exportPDF()" class="p-4 bg-black text-white rounded-2xl hover:bg-zinc-800 transition-all shadow-sm active:scale-95" title="Download PDF Report">
+                            <i data-lucide="arrow-down" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="fetchData()" class="p-4 bg-white border border-zinc-200 text-black rounded-2xl hover:bg-zinc-50 transition-all shadow-sm active:scale-95 group" title="Refresh data">
+                            <i data-lucide="refresh-cw" id="refresh-icon" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <!-- Quick Keywords -->
+                    <div class="flex flex-wrap gap-2 items-center flex-1">
+                        <span class="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em] mr-2">Filters:</span>
+                        <button onclick="setKeyword('Constitution')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">Constitution</button>
+                        <button onclick="setKeyword('Arbitration')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">Arbitration</button>
+                        <button onclick="setKeyword('Civil Procedure')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">CPC</button>
+                        <button onclick="setKeyword('Criminal Procedure, Bharatiya Nagarik Suraksha Sanhita')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">CrPC / BNSS</button>
+                        <button onclick="setKeyword('Insolvency')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">IBC</button>
+                        <button onclick="setKeyword('Evidence Act, Sakshya')" class="keyword-pill px-5 py-2.5 bg-white border border-zinc-200 rounded-xl text-xs font-bold hover:border-black hover:bg-zinc-50 transition-all shadow-sm">Evidence</button>
+                        <button onclick="setKeyword('')" class="px-5 py-2.5 bg-zinc-100 text-zinc-500 rounded-xl text-xs font-bold hover:bg-zinc-200 transition-all">Clear All</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Content Area Header -->
+            <div id="status-bar" class="mb-6 px-1 flex flex-col md:flex-row md:justify-between md:items-end gap-2 border-b border-zinc-100 pb-4 no-print">
+                <div class="flex items-center gap-2.5">
+                    <span id="pulse-dot" class="flex h-2 w-2 rounded-full bg-zinc-900 animate-pulse"></span>
+                    <p id="record-count" class="text-[11px] text-zinc-500 font-black tracking-widest uppercase font-sans"></p>
+                </div>
+                <span id="last-sync" class="text-[10px] font-bold text-zinc-300 uppercase tracking-wider font-sans"></span>
+            </div>
+
+            <!-- Loader State -->
+            <div id="loader" class="hidden flex-col items-center justify-center py-40 no-print">
+                <div class="relative">
+                    <div class="w-16 h-16 border-2 border-zinc-100 border-t-black rounded-full animate-spin"></div>
+                </div>
+                <p class="mt-8 text-zinc-400 font-bold tracking-[0.3em] animate-pulse uppercase text-[10px] text-center font-sans">Synchronizing Records</p>
+            </div>
+
+            <!-- Error State -->
+            <div id="error-container" class="hidden bg-zinc-50 border border-zinc-200 rounded-3xl p-16 text-center max-w-2xl mx-auto shadow-sm no-print">
+                <i data-lucide="alert-circle" class="w-12 h-12 text-zinc-400 mx-auto mb-6"></i>
+                <h3 class="text-xl font-bold text-black mb-2 uppercase tracking-tight">Sync Failure</h3>
+                <p id="error-message" class="text-zinc-500 mb-10 text-base leading-relaxed italic"></p>
+                <button onclick="fetchData()" class="px-10 py-4 bg-black text-white font-bold rounded-2xl hover:bg-zinc-800 transition-all active:scale-95">Retry Sync</button>
+            </div>
+
+            <!-- List/Table State -->
+            <div id="table-container" class="bg-white border border-zinc-200 rounded-3xl shadow-sm overflow-hidden hidden">
+                <div id="print-area">
+                    <table class="w-full text-left border-collapse">
+                        <tbody id="table-body" class="divide-y divide-zinc-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="no-results" class="hidden bg-zinc-50 border-2 border-dashed border-zinc-200 rounded-[2.5rem] py-32 text-center no-print">
+                <div class="bg-white w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-8 shadow-sm">
+                    <i data-lucide="file-text" class="w-8 h-8 text-zinc-200"></i>
+                </div>
+                <h3 class="text-black font-bold text-xl mb-3 tracking-tight uppercase">No Matching Data</h3>
+                <p class="text-zinc-400 max-w-sm mx-auto font-medium text-sm italic">Refine your search parameters or reset filters to view all records.</p>
+                <button onclick="setKeyword('')" class="mt-8 px-10 py-3 bg-black text-white font-bold rounded-2xl hover:bg-zinc-800 transition-all active:scale-95 text-xs">Reset Search</button>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let allData = [];
+        let filteredData = [];
+        let currentFontSize = 1.0;
+        const GITHUB_URL = "https://raw.githubusercontent.com/citecase/I/refs/heads/main/cases_table.md";
+
+        function verifyLock() {
+            const input = document.getElementById('lock-input').value;
+            const error = document.getElementById('lock-error');
+            
+            // Calculate IST Date (UTC+5:30)
+            const now = new Date();
+            const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+            const istOffset = 5.5 * 60 * 60 * 1000;
+            const istTime = new Date(utc + istOffset);
+            
+            const dd = String(istTime.getDate()).padStart(2, '0');
+            const mm = String(istTime.getMonth() + 1).padStart(2, '0');
+            const yyyy = istTime.getFullYear();
+            
+            const correctCode = `${dd}${mm}${yyyy}`;
+            
+            if (input === correctCode) {
+                document.getElementById('lock-screen').classList.add('hidden');
+                document.getElementById('app').classList.remove('hidden');
+                fetchData();
+            } else {
+                error.classList.remove('hidden');
+                document.getElementById('lock-input').value = '';
+                document.getElementById('lock-input').focus();
+            }
+        }
+
+        function changeFontSize(delta) {
+            currentFontSize = Math.max(0.7, Math.min(1.5, currentFontSize + delta));
+            document.documentElement.style.setProperty('--app-font-size', `${currentFontSize}rem`);
+        }
+
+        async function fetchData() {
+            const loader = document.getElementById('loader');
+            const tableContainer = document.getElementById('table-container');
+            const errorContainer = document.getElementById('error-container');
+            const refreshIcon = document.getElementById('refresh-icon');
+
+            loader.classList.remove('hidden');
+            tableContainer.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+            refreshIcon.classList.add('animate-spin');
+
+            try {
+                const response = await fetch(GITHUB_URL);
+                if (!response.ok) throw new Error(`Status: ${response.status}`);
+                const text = await response.text();
+                allData = parseMarkdownTable(text);
+                renderData();
+                document.getElementById('last-sync').textContent = `Sync: ${new Date().toLocaleTimeString()}`;
+            } catch (err) {
+                errorContainer.classList.remove('hidden');
+                document.getElementById('error-message').textContent = err.message;
+            } finally {
+                loader.classList.add('hidden');
+                refreshIcon.classList.remove('animate-spin');
+                lucide.createIcons();
+            }
+        }
+
+        function parseMarkdownTable(md) {
+            const lines = md.trim().split('\n').filter(line => line.trim() !== '');
+            if (lines.length < 3) return [];
+            
+            const rows = [];
+            for (let i = 2; i < lines.length; i++) {
+                const cells = lines[i].split('|').map(c => c.trim());
+                const actualCells = cells[0] === '' ? cells.slice(1) : cells;
+                
+                if (!actualCells[2] || actualCells[2] === '—' || actualCells[2] === '') continue;
+
+                const rowObj = { 
+                    id: i, 
+                    judgmentUrl: null,
+                    caseName: '',
+                    courtInfo: ''
+                };
+
+                let nameVal = (actualCells[0] || '').replace(/\\/g, '').replace(/\*\*/g, '');
+                const mdLink = nameVal.match(/\[([^\]]+)\]\(([^)]+)\)/);
+                if (mdLink) {
+                    rowObj.judgmentUrl = mdLink[2];
+                    nameVal = mdLink[1].replace(/\s*\[.*?\]\s*$/, '').trim();
+                }
+                rowObj.caseName = nameVal;
+
+                rowObj.courtInfo = (actualCells[2] || '').replace(/\\/g, '').replace(/\*\*/g, '');
+
+                if (!rowObj.judgmentUrl) {
+                    const htmlMatch = rowObj.courtInfo.match(/href=["']([^"']+)["']/);
+                    const mdMatch = rowObj.courtInfo.match(/\[([^\]]+)\]\(([^)]+)\)/);
+                    if (htmlMatch) rowObj.judgmentUrl = htmlMatch[1];
+                    else if (mdMatch) rowObj.judgmentUrl = mdMatch[2];
+                }
+                
+                rowObj.courtInfo = rowObj.courtInfo.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-black underline font-bold">$1</a>');
+
+                rows.push(rowObj);
+            }
+            return rows;
+        }
+
+        function handleSearch() {
+            const queryRaw = document.getElementById('search-input').value;
+            const queries = queryRaw.split(',').map(q => q.trim().toLowerCase());
+            
+            filteredData = allData.filter(row => {
+                const rowContent = (row.caseName + " " + row.courtInfo.replace(/<[^>]*>?/gm, '')).toLowerCase();
+                return queries.some(q => rowContent.includes(q));
+            });
+            renderTable();
+        }
+
+        function setKeyword(word) {
+            document.getElementById('search-input').value = word;
+            handleSearch();
+            
+            document.querySelectorAll('.keyword-pill').forEach(pill => {
+                const pillLabel = pill.textContent;
+                if (word.includes(pillLabel) || (pillLabel === 'CPC' && word.includes('Civil Procedure'))) {
+                    pill.classList.add('border-black', 'bg-black', 'text-white');
+                    pill.classList.remove('bg-white', 'text-black');
+                } else {
+                    pill.classList.remove('border-black', 'bg-black', 'text-white');
+                    pill.classList.add('bg-white', 'text-black');
+                }
+            });
+        }
+
+        function renderData() {
+            filteredData = [...allData];
+            renderTable();
+        }
+
+        function renderTable() {
+            const container = document.getElementById('table-container');
+            const noResults = document.getElementById('no-results');
+            const body = document.getElementById('table-body');
+            const recordCount = document.getElementById('record-count');
+
+            if (filteredData.length === 0) {
+                container.classList.add('hidden');
+                noResults.classList.remove('hidden');
+                recordCount.innerHTML = `0 ACTIVE RECORDS`;
+                return;
+            }
+
+            container.classList.remove('hidden');
+            noResults.classList.add('hidden');
+            recordCount.innerHTML = `${filteredData.length} ACTIVE RECORDS`;
+
+            body.innerHTML = filteredData.map(row => `
+                <tr class="case-row hover:bg-zinc-50 transition-all group border-b border-zinc-100 last:border-0">
+                    <td class="px-8 py-10 align-top">
+                        <div class="flex flex-col gap-5">
+                            <div class="flex flex-col gap-3">
+                                <span class="text-xl font-bold text-black leading-tight block">
+                                    ${row.caseName}
+                                </span>
+                                <span class="text-base text-zinc-600 font-medium leading-relaxed block italic">
+                                    ${row.courtInfo || '<span class="text-zinc-300">—</span>'}
+                                </span>
+                            </div>
+                            ${row.judgmentUrl ? `
+                                <div class="no-print">
+                                    <a href="${row.judgmentUrl}" target="_blank" class="inline-flex items-center gap-2 px-5 py-2.5 bg-black text-white text-[10px] font-bold rounded-lg hover:bg-zinc-800 transition-all active:scale-95 uppercase tracking-[0.15em] font-sans">
+                                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                        Read Judgment
+                                    </a>
+                                </div>
+                                <div class="hidden print:block text-[10px] text-zinc-400 font-mono italic mt-2">
+                                    Reference: ${row.judgmentUrl}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+            
+            lucide.createIcons();
+        }
+
+        function exportPDF() {
+            const element = document.getElementById('print-area');
+            const opt = {
+                margin: 0.75,
+                filename: 'citecase_lexnavigator_report.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, letterRendering: true },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+            
+            element.classList.add('pdf-container');
+            html2pdf().set(opt).from(element).save().then(() => {
+                element.classList.remove('pdf-container');
+            });
+        }
+
+        window.onload = function() {
+            lucide.createIcons();
+            document.getElementById('lock-input').focus();
+        };
+    </script>
+</body>
+</html>
